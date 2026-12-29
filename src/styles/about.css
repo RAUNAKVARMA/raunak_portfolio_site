@@ -951,6 +951,19 @@
 }
 
 @media (max-width: 767px) {
+  .about-hero__char {
+    display: inline;
+    transform: none;
+  }
+
+  .about-hero__headline {
+    max-width: 34rem;
+    font-size: clamp(0.7rem, 3.2vw, 0.82rem);
+    letter-spacing: 0.075em;
+    line-height: 1.75;
+    overflow-wrap: normal;
+  }
+
   .about-doc__story-intro,
   .about-doc__skills-head,
   .about-doc__manifesto-grid {
@@ -996,7 +1009,50 @@
 
   .about-hero__portrait-wrap {
     width: min(220px, 56vw);
-    top: 34%;
+    top: 47%;
+    transform: translate(-50%, -50%) scale(0.68);
+  }
+
+  .about-hero__copy {
+    top: 12%;
+    right: 5vw;
+    bottom: 7%;
+    left: 5vw;
+    display: block;
+    text-align: center;
+  }
+
+  .about-hero__headline {
+    position: absolute;
+    inset: 0 0 3.5rem;
+    display: block;
+    max-width: none;
+  }
+
+  .about-hero__line {
+    position: absolute;
+    right: 0;
+    left: 0;
+  }
+
+  .about-hero__line:nth-child(1) {
+    top: 4rem;
+  }
+
+  .about-hero__line:nth-child(2) {
+    bottom: 3.65rem;
+  }
+
+  .about-hero__line:nth-child(3) {
+    bottom: 0;
+  }
+
+  .about-hero__pill {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
   }
 
   .about-hero__fly,

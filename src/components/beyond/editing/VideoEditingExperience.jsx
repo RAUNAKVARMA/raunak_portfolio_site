@@ -444,7 +444,7 @@ function VideoEditingExperience() {
                       draggable={false}
                       loading="eager"
                       decoding={frame.isFocus || Math.abs(frame.i - focusIndex) <= 1 ? 'sync' : 'async'}
-                      fetchPriority={frame.isFocus || Math.abs(frame.i - focusIndex) <= 1 ? 'high' : 'low'}
+                      fetchpriority={frame.isFocus || Math.abs(frame.i - focusIndex) <= 1 ? 'high' : 'low'}
                     />
                     {shouldPlay ? (
                       <video

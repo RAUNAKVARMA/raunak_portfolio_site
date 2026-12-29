@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { gsap, registerGsap, ScrollTrigger } from '../../lib/gsap.client'
 import { useLenis } from '../../providers/SmoothScrollProvider'
 import { lazyWithRetry } from '../../lib/lazyWithRetry'
@@ -9,7 +9,7 @@ import { scheduleScrollRefresh } from './scheduleScrollRefresh'
 
 const AboutLetterCanvas = lazyWithRetry(() => import('./AboutLetterCanvas'))
 
-function AboutHero({ lines, reducedMotion = false }) {
+function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
   const lenisRef = useLenis()
   const sceneRef = useRef(null)
   const panelRef = useRef(null)
@@ -22,7 +22,7 @@ function AboutHero({ lines, reducedMotion = false }) {
 
   const lineNodes = useMemo(
     () =>
-      lines.map((line, lineIndex) => ({
+      lines.map((line) => ({
         line,
         chars: [...line].map((ch, charIndex) => ({ ch, charIndex })),
       })),
@@ -31,7 +31,7 @@ function AboutHero({ lines, reducedMotion = false }) {
 
   useEffect(() => {
     const panel = panelRef.current
-    if (!panel || reducedMotion) return undefined
+    if (!panel || reducedMotion || skipWebGL) return undefined
 
     const onMove = (event) => {
       const rect = panel.getBoundingClientRect()
@@ -70,7 +70,7 @@ function AboutHero({ lines, reducedMotion = false }) {
       panel.removeEventListener('pointermove', onMove)
       cancelAnimationFrame(rafId)
     }
-  }, [reducedMotion])
+  }, [reducedMotion, skipWebGL])
 
   useLayoutEffect(() => {
     const scene = sceneRef.current
@@ -79,12 +79,83 @@ function AboutHero({ lines, reducedMotion = false }) {
     if (!scene || !panel) return undefined
 
     if (reducedMotion) {
-      if (copy) copy.style.opacity = '1'
-      copy?.querySelectorAll('.about-hero__char').forEach((el) => {
+      panel.querySelector('.about-hero__curtain')?.style.setProperty('opacity', '0')
+      panel.querySelectorAll('.about-hero__meta').forEach((el) => {
         el.style.opacity = '1'
+        el.style.transform = 'none'
       })
+      if (copy) copy.style.opacity = '1'
+      const chars = copy?.querySelectorAll('.about-hero__char')
+      chars?.forEach((el) => {
+        el.style.opacity = '1'
+        el.style.transform = 'none'
+        el.style.filter = 'none'
+      })
+      if (portraitRef.current) {
+        portraitRef.current.style.removeProperty('top')
+        portraitRef.current.style.removeProperty('left')
+        portraitRef.current.style.removeProperty('transform')
+      }
       if (pillRef.current) pillRef.current.style.opacity = '1'
+      panel.querySelector('.about-hero__scroll-hint')?.style.setProperty('opacity', '0.48')
       return undefined
+    }
+
+    if (skipWebGL) {
+      registerGsap()
+      const curtain = panel.querySelector('.about-hero__curtain')
+      const meta = panel.querySelectorAll('.about-hero__meta')
+      const hint = panel.querySelector('.about-hero__scroll-hint')
+      const chars = copy?.querySelectorAll('.about-hero__char')
+      const pill = pillRef.current
+      if (portraitRef.current) {
+        portraitRef.current.style.removeProperty('top')
+        portraitRef.current.style.removeProperty('left')
+        portraitRef.current.style.removeProperty('transform')
+      }
+
+      gsap.set(curtain, { opacity: 0 })
+      gsap.set(meta, { opacity: 0 })
+      gsap.set(chars, { opacity: 0, filter: 'blur(7px)' })
+      gsap.set(hint, { opacity: 0 })
+      if (copy) gsap.set(copy, { opacity: 1 })
+      if (pill) gsap.set(pill, { opacity: 0, y: 10 })
+
+      const mobileContext = gsap.context(() => {
+        const timeline = gsap.timeline({
+          scrollTrigger: {
+            trigger: scene,
+            scroller: document.documentElement,
+            start: ABOUT_PIN_START,
+            end: aboutPinEnd(120),
+            pin: panel,
+            pinSpacing: true,
+            scrub: 0.8,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+          },
+        })
+
+        timeline.to(meta, { opacity: 1, duration: 0.12, stagger: 0.04, ease: 'none' }, 0.02)
+        timeline.to(chars, {
+          opacity: 1,
+          filter: 'blur(0px)',
+          duration: 1,
+          stagger: { each: 0.002, from: 'center' },
+          ease: 'none',
+        }, 0.08)
+        timeline.to(hint, { opacity: 0.48, duration: 0.12, ease: 'none' }, 0.08)
+        timeline.to(hint, { opacity: 0, duration: 0.1, ease: 'none' }, 0.36)
+        if (pill) timeline.to(pill, { opacity: 1, y: 0, duration: 0.18, ease: 'none' }, 0.82)
+      }, scene)
+
+      scheduleScrollRefresh()
+      return () => {
+        mobileContext.revert()
+        ScrollTrigger.getAll().forEach((trigger) => {
+          if (trigger.trigger === scene) trigger.kill()
+        })
+      }
     }
 
     registerGsap()
@@ -99,10 +170,12 @@ function AboutHero({ lines, reducedMotion = false }) {
     gsap.set(meta, { opacity: 0, y: 10 })
     gsap.set(hint, { opacity: 0 })
     if (copy) gsap.set(copy, { opacity: 1, y: 0 })
-    copy?.querySelectorAll('.about-hero__char').forEach((el) => {
-      gsap.set(el, { opacity: 0 })
-    })
-    if (pillRef.current) gsap.set(pillRef.current, { opacity: 0, y: 22 })
+    if (!skipWebGL) {
+      copy?.querySelectorAll('.about-hero__char').forEach((el) => {
+        gsap.set(el, { opacity: 0 })
+      })
+    }
+    if (pillRef.current) gsap.set(pillRef.current, { opacity: skipWebGL ? 1 : 0, y: skipWebGL ? 0 : 22 })
     if (portrait) {
       gsap.set(portrait, { opacity: 1, top: '76%', left: '50%', xPercent: -50, yPercent: -50 })
     }
@@ -191,11 +264,11 @@ function AboutHero({ lines, reducedMotion = false }) {
       releaseAboutScrollLock(lenisRef)
       Object.assign(rigRef.current, createRigState())
     }
-  }, [lines, reducedMotion, lenisRef])
+  }, [lines, reducedMotion, skipWebGL, lenisRef])
 
   useEffect(() => {
     const hint = panelRef.current?.querySelector('.about-hero__scroll-hint')
-    if (!hint || reducedMotion) return undefined
+    if (!hint || reducedMotion || skipWebGL) return undefined
 
     const pulse = gsap.to(hint, {
       y: 8,
@@ -206,7 +279,7 @@ function AboutHero({ lines, reducedMotion = false }) {
     })
 
     return () => pulse.kill()
-  }, [reducedMotion])
+  }, [reducedMotion, skipWebGL])
 
   return (
     <div className="about-hero-scene" ref={sceneRef}>
@@ -218,7 +291,7 @@ function AboutHero({ lines, reducedMotion = false }) {
         <p className="about-hero__meta about-hero__kicker">( about. )</p>
         <p className="about-hero__meta about-hero__index">[ N.002 ]</p>
 
-        {!reducedMotion ? (
+        {!reducedMotion && !skipWebGL ? (
           <Suspense fallback={null}>
             <AboutLetterCanvas lines={lines} rigRef={rigRef} copyRef={copyRef} />
           </Suspense>
@@ -248,7 +321,7 @@ function AboutHero({ lines, reducedMotion = false }) {
                     data-line={lineIndex}
                     data-char={charIndex}
                   >
-                    {ch === ' ' ? '\u00a0' : ch}
+                    {ch === ' ' && !skipWebGL ? '\u00a0' : ch}
                   </span>
                 ))}
               </span>

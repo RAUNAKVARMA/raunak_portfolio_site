@@ -13,7 +13,7 @@ const heroLines = [
 function About() {
   const rootRef = useRef(null)
   const { registerSection } = useSceneProgress()
-  const { prefersReducedMotion } = useReducedMotionProfile()
+  const { prefersReducedMotion, isTouchLike } = useReducedMotionProfile()
 
   useEffect(() => {
     const el = document.getElementById('about')
@@ -27,7 +27,11 @@ function About() {
         <span aria-hidden="true">←</span>
         Back
       </Link>
-      <AboutHero lines={heroLines} reducedMotion={prefersReducedMotion} />
+      <AboutHero
+        lines={heroLines}
+        reducedMotion={prefersReducedMotion}
+        skipWebGL={Boolean(isTouchLike)}
+      />
     </article>
   )
 }

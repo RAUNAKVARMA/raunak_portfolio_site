@@ -92,7 +92,7 @@ function FluidCanvas() {
     pathname.startsWith('/beyond/editing') ||
     pathname.startsWith('/beyond/movies') ||
     pathname.startsWith('/beyond/music')
-  const canRun = enableFluidSim && !isTouchLike && !heavyRoute && !prefersReducedMotion
+  const canRun = enableFluidSim && !heavyRoute && !prefersReducedMotion
 
   useEffect(() => {
     if (!canRun) return undefined
@@ -120,10 +120,7 @@ function FluidCanvas() {
         simRef.current = null
       }
       currentMode = mode
-      sim = createFluidSimulation(
-        canvas,
-        mode === 'rich' ? RICH_FLUID_OPTIONS : SOFT_FLUID_OPTIONS,
-      )
+      sim = createFluidSimulation(canvas, mode === 'rich' ? RICH_FLUID_OPTIONS : SOFT_FLUID_OPTIONS)
       simRef.current = sim
       sim.start()
       return sim
@@ -227,8 +224,20 @@ function FluidCanvas() {
       simRef.current.splatAt(event.clientX, event.clientY, rect)
     }
 
+    const onTouch = (event) => {
+      if (!isTouchLike || !acceptSplatRef.current || !simRef.current) return
+      const touch = event.touches?.[0]
+      if (!touch || !zoneUnderPointer(touch.clientX, touch.clientY)) return
+      const rect = canvas.getBoundingClientRect()
+      simRef.current.splatAt(touch.clientX, touch.clientY, rect)
+    }
+
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    if (isTouchLike) {
+      window.addEventListener('touchstart', onTouch, { passive: true })
+      window.addEventListener('touchmove', onTouch, { passive: true })
+    }
 
     const ro = new ResizeObserver(() => {
       simRef.current?.resize()
@@ -249,10 +258,12 @@ function FluidCanvas() {
       window.removeEventListener('resize', onScrollOrResize)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('touchstart', onTouch)
+      window.removeEventListener('touchmove', onTouch)
       sim?.destroy()
       simRef.current = null
     }
-  }, [canRun, pathname])
+  }, [canRun, pathname, isTouchLike])
 
   if (!canRun) return null
 

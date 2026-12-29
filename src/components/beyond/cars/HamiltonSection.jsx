@@ -334,7 +334,7 @@ function HamiltonSection() {
             className="h-full w-full object-cover object-[center_18%] sm:object-[center_22%]"
             draggable={false}
             decoding="async"
-            fetchPriority="low"
+            fetchpriority="low"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/65 to-black/90" />
         </motion.div>

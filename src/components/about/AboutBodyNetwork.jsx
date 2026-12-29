@@ -4,12 +4,15 @@ import AboutManifestoStage from './AboutManifestoStage'
 import Stats from '../Stats'
 import AboutSkillsStage from './AboutSkillsStage'
 import { refreshAboutScroll } from './aboutScrollMount'
+import { useReducedMotionProfile } from '../../hooks/useReducedMotionProfile'
 import '../../styles/about-body.css'
 
 const AboutNetworkCanvas = lazy(() => import('./AboutNetworkCanvas'))
 
 function AboutBodyNetwork() {
   const networkRef = useRef(null)
+  const { prefersReducedMotion, isTouchLike } = useReducedMotionProfile()
+  const showNetwork = !prefersReducedMotion && !isTouchLike
 
   useLayoutEffect(() => {
     refreshAboutScroll()
@@ -19,9 +22,11 @@ function AboutBodyNetwork() {
 
   return (
     <div ref={networkRef} className="about-body-network">
-      <Suspense fallback={null}>
-        <AboutNetworkCanvas rootRef={networkRef} />
-      </Suspense>
+      {showNetwork ? (
+        <Suspense fallback={null}>
+          <AboutNetworkCanvas rootRef={networkRef} />
+        </Suspense>
+      ) : null}
       <AboutStoryStage />
       <AboutManifestoStage />
       <Stats />

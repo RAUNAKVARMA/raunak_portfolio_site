@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { musicClips } from '../../../data/music'
@@ -15,8 +15,25 @@ const SEQUENCE_SLOT = 4
 const SEQUENCE_FOLLOW_UPS = [musicClips[6]?.src, musicClips[7]?.src].filter(Boolean)
 const UV_INSET = 0.01
 const OPPOSITE_SLOT = { 0: 1, 1: 0, 2: 3, 3: 2, 4: 5, 5: 4 }
-/** Phone cuboid scale vs desktop (desktop stays 3.2). */
+const RING_SLOTS = [4, 0, 5, 1]
+const CUBE_WIDTH = 3.2
 const TOUCH_CUBE_SCALE = 0.78
+
+function liveSlotsForFront(frontSlot, rx) {
+  const verticalSlot = rx < 0 ? 2 : 3
+  const otherVerticalSlot = verticalSlot === 2 ? 3 : 2
+  if (frontSlot === 2 || frontSlot === 3) {
+    return new Set([frontSlot, 4, 0, otherVerticalSlot])
+  }
+  const idx = RING_SLOTS.indexOf(frontSlot)
+  if (idx < 0) return new Set([frontSlot, verticalSlot])
+  return new Set([
+    RING_SLOTS[idx],
+    RING_SLOTS[(idx + 1) % RING_SLOTS.length],
+    RING_SLOTS[(idx + 3) % RING_SLOTS.length],
+    verticalSlot,
+  ])
+}
 
 function facingMaterialSlot(rx, ry) {
   const rxDeg = rx / DEG
@@ -73,7 +90,6 @@ function hearVideo(video) {
   } catch {
     /* */
   }
-  // Always call play after unmute — iOS often needs a fresh play() in the gesture.
   const playPromise = video.play()
   if (playPromise?.catch) playPromise.catch(() => {})
 }
@@ -94,11 +110,12 @@ function queueNextOnFront(video) {
   kickPlay(video)
 }
 
-/** Front face unmuted when sound is on; everyone else stays muted + playing (desktop behavior). */
-function applyFrontAudio(videos, frontSlot, soundOn, hiddenSlot = -1) {
+/** Front face can unmute; other live faces stay muted. Hidden/idle faces stay paused. */
+function applyFrontAudio(videos, frontSlot, soundOn, hiddenSlot = -1, liveSlots = null) {
   videos.forEach((video, slot) => {
     if (!video) return
-    if (slot === hiddenSlot) {
+    const idle = slot === hiddenSlot || (liveSlots && !liveSlots.has(slot))
+    if (idle) {
       if (!video.paused) video.pause()
       if (!video.muted) prepMutedVideo(video)
       return
@@ -112,10 +129,43 @@ function applyFrontAudio(videos, frontSlot, soundOn, hiddenSlot = -1) {
   })
 }
 
-function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }) {
+function bindVideoTexture(video, mat, texturesRef, slot, maxAniso, isTouch) {
+  if (!video || !mat) return
+  if (texturesRef.current[slot]) {
+    texturesRef.current[slot].needsUpdate = true
+    return
+  }
+  const hasFrame = video.readyState >= 2 && video.videoWidth > 0 && video.currentTime > 0
+  if (!hasFrame) return
+
+  try {
+    const texture = new THREE.VideoTexture(video)
+    texture.colorSpace = THREE.SRGBColorSpace
+    texture.wrapS = THREE.ClampToEdgeWrapping
+    texture.wrapT = THREE.ClampToEdgeWrapping
+    texture.minFilter = THREE.LinearFilter
+    texture.magFilter = THREE.LinearFilter
+    texture.generateMipmaps = false
+    texture.anisotropy = Math.min(isTouch ? 2 : 4, maxAniso || 1)
+    texture.offset.set(UV_INSET, UV_INSET)
+    texture.repeat.set(1 - UV_INSET * 2, 1 - UV_INSET * 2)
+    texturesRef.current[slot] = texture
+    const poster = mat.userData.posterTexture
+    mat.userData.posterTexture = null
+    mat.map = texture
+    mat.color.set('#ffffff')
+    mat.needsUpdate = true
+    poster?.dispose()
+  } catch {
+    /* GPU/context can reject VideoTexture on Safari / lost contexts */
+  }
+}
+
+function VideoCube({ reducedMotion, videosRef, isTouch, lenisRef, soundOnRef, frontSlotRef }) {
   const root = useRef(null)
   const matsRef = useRef([])
   const texturesRef = useRef(Array(6).fill(null))
+  const posterTexturesRef = useRef(Array(6).fill(null))
   const pose = useRef({
     rx: -10 * DEG,
     ry: -26 * DEG,
@@ -139,23 +189,46 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
   const { gl } = useThree()
 
   const size = useMemo(() => {
-    const w = touchLite ? 3.2 * TOUCH_CUBE_SCALE : 3.2
+    const w = isTouch ? CUBE_WIDTH * TOUCH_CUBE_SCALE : CUBE_WIDTH
     const h = w * (9 / 16)
     const d = w * 0.46
     return [w, h, d]
-  }, [touchLite])
-  const maxAniso = gl.capabilities.getMaxAnisotropy()
+  }, [isTouch])
+  const maxAniso = gl.capabilities?.getMaxAnisotropy?.() ?? 1
 
   useEffect(() => {
     const textures = texturesRef.current
+    const posters = posterTexturesRef.current
+    const loader = new THREE.TextureLoader()
+    CLIP_BY_SLOT.forEach((clipIndex, slot) => {
+      const clipId = musicClips[clipIndex]?.id
+      if (!clipId) return
+      loader.load(`/videos/music/posters/${clipId}.jpg`, (texture) => {
+        const mat = matsRef.current[slot]
+        if (!mat || textures[slot]) {
+          texture.dispose()
+          return
+        }
+        texture.colorSpace = THREE.SRGBColorSpace
+        texture.minFilter = THREE.LinearFilter
+        texture.magFilter = THREE.LinearFilter
+        texture.generateMipmaps = false
+        posters[slot] = texture
+        mat.userData.posterTexture = texture
+        mat.map = texture
+        mat.color.set('#ffffff')
+        mat.needsUpdate = true
+      })
+    })
     return () => {
       textures.forEach((texture) => texture?.dispose())
+      posters.forEach((texture) => texture?.dispose())
     }
   }, [])
 
   useEffect(() => {
     const el = gl.domElement
-    el.style.touchAction = touchLite ? 'none' : 'pan-y'
+    el.style.touchAction = 'pan-y'
     el.style.cursor = 'grab'
 
     const unlockAudio = () => {
@@ -167,11 +240,10 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
       )
     }
 
-    const DRAG_THRESHOLD = touchLite ? 6 : 12
-    const VERTICAL_SCROLL_RATIO = touchLite ? 3.2 : 2.5
+    const DRAG_THRESHOLD = isTouch ? 10 : 12
+    const VERTICAL_SCROLL_RATIO = isTouch ? 1.55 : 2.5
 
     const stopLenis = () => {
-      if (!touchLite) return
       try {
         lenisRef?.current?.stop?.()
       } catch {
@@ -180,7 +252,6 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
     }
 
     const startLenis = () => {
-      if (!touchLite) return
       try {
         lenisRef?.current?.start?.()
       } catch {
@@ -210,13 +281,16 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
 
       if (p.pending && !p.dragging) {
         if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return
-        if (!touchLite && Math.abs(dy) >= Math.abs(dx) * VERTICAL_SCROLL_RATIO) {
+        // Vertical-dominant → page scroll (same rule on phone + desktop).
+        if (Math.abs(dy) >= Math.abs(dx) * VERTICAL_SCROLL_RATIO) {
           p.pending = false
           p.dragging = false
+          el.style.touchAction = 'pan-y'
           return
         }
         p.dragging = true
         p.pending = false
+        el.style.touchAction = 'none'
         stopLenis()
         auto.current.turning = false
         auto.current.dwellUntil = now + FACE_DWELL_MS * 1.5
@@ -235,7 +309,7 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
       p.lastX = event.clientX
       p.lastY = event.clientY
       p.lastT = now
-      const sens = touchLite ? 0.0084 : 0.0068
+      const sens = 0.0068
       p.ry += dx * sens
       p.rx -= dy * sens
       p.vy = (dx / step) * sens
@@ -251,6 +325,7 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
       p.vx = Math.max(-3.8, Math.min(3.8, p.vx))
       auto.current.dwellUntil = performance.now() + FACE_DWELL_MS
       el.style.cursor = 'grab'
+      el.style.touchAction = 'pan-y'
       if (wasDragging) startLenis()
       if (soundOnRef.current) {
         applyFrontAudio(
@@ -271,6 +346,7 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
 
     return () => {
       startLenis()
+      el.style.touchAction = 'pan-y'
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerup', onUp)
@@ -279,11 +355,12 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
       window.removeEventListener('pointerdown', unlockAudio)
       window.removeEventListener('touchstart', unlockAudio)
     }
-  }, [gl, videosRef, touchLite, lenisRef, soundOnRef])
+  }, [gl, videosRef, isTouch, lenisRef, soundOnRef])
 
   useFrame((_, delta) => {
     const cube = root.current
     if (!cube) return
+    try {
 
     const now = performance.now()
     const p = pose.current
@@ -333,48 +410,28 @@ function VideoCube({ reducedMotion, videosRef, touchLite, lenisRef, soundOnRef }
     cube.position.y = Math.sin(now * 0.00088) * 0.12
 
     const frontSlot = facingMaterialSlot(p.rx, p.ry)
+    frontSlotRef.current = frontSlot
     const frontChanged = lastFrontRef.current !== frontSlot
     lastFrontRef.current = frontSlot
+    const hiddenSlot = a.turning ? -1 : OPPOSITE_SLOT[frontSlot]
+    const live = isTouch ? liveSlotsForFront(frontSlot, p.rx) : null
 
     videosRef.current.forEach((video, slot) => {
       if (!video) return
-      const hidden = !a.turning && slot === OPPOSITE_SLOT[frontSlot]
-      if (hidden) {
+      const keep = slot !== hiddenSlot && (!live || live.has(slot))
+      if (!keep) {
         if (!video.paused) video.pause()
         return
       }
       kickPlay(video)
-      const mat = matsRef.current[slot]
-      if (!mat) return
-      const hasFrame = video.readyState >= 2 && video.videoWidth > 0 && video.currentTime > 0
-      if (hasFrame && !texturesRef.current[slot]) {
-        const texture = new THREE.VideoTexture(video)
-        texture.colorSpace = THREE.SRGBColorSpace
-        texture.wrapS = THREE.ClampToEdgeWrapping
-        texture.wrapT = THREE.ClampToEdgeWrapping
-        texture.minFilter = THREE.LinearFilter
-        texture.magFilter = THREE.LinearFilter
-        texture.generateMipmaps = false
-        texture.anisotropy = Math.min(touchLite ? 2 : 4, maxAniso)
-        texture.offset.set(UV_INSET, UV_INSET)
-        texture.repeat.set(1 - UV_INSET * 2, 1 - UV_INSET * 2)
-        texturesRef.current[slot] = texture
-        mat.map = texture
-        mat.color.set('#ffffff')
-        mat.needsUpdate = true
-      } else if (texturesRef.current[slot]) {
-        texturesRef.current[slot].needsUpdate = true
-      }
+      bindVideoTexture(video, matsRef.current[slot], texturesRef, slot, maxAniso, isTouch)
     })
 
-    // Sync audio every frame when unlocked; force when the front face changes.
     if (soundOnRef.current || frontChanged) {
-      applyFrontAudio(
-        videosRef.current,
-        frontSlot,
-        soundOnRef.current,
-        a.turning ? -1 : OPPOSITE_SLOT[frontSlot],
-      )
+      applyFrontAudio(videosRef.current, frontSlot, soundOnRef.current, hiddenSlot, live)
+    }
+    } catch {
+      /* Keep the cube alive if a single frame hits a lost context / stalled video */
     }
   })
 
@@ -403,48 +460,61 @@ function MusicVideoStage() {
   const lenisRef = useLenis()
   const videosRef = useRef([])
   const soundOnRef = useRef(false)
+  const frontSlotRef = useRef(SEQUENCE_SLOT)
   const voidRef = useRef(null)
+  const [soundOn, setSoundOn] = useState(false)
   const sources = useMemo(() => CLIP_BY_SLOT.map((clipIndex) => clipSrc(clipIndex)), [])
-  const touchLite = Boolean(isTouchLike)
+  const isTouch = Boolean(isTouchLike)
 
   useEffect(() => {
-    const kickMuted = () => {
+    const kickAllMuted = () => {
       if (soundOnRef.current) return
-      videosRef.current.forEach((video) => {
+      const live = isTouch ? liveSlotsForFront(frontSlotRef.current, -10) : null
+      videosRef.current.forEach((video, slot) => {
         if (!video) return
+        if (live && !live.has(slot)) return
         prepMutedVideo(video)
+        if (isTouch) video.preload = 'metadata'
         kickPlay(video)
       })
     }
 
     const unlockFromScreen = () => {
       soundOnRef.current = true
-      // VideoCube applies the real front face from pose; this kickstarts play in the gesture.
-      videosRef.current.forEach((video) => {
+      setSoundOn(true)
+      const live = isTouch ? liveSlotsForFront(frontSlotRef.current, -10) : null
+      videosRef.current.forEach((video, slot) => {
         if (!video) return
+        if (live && !live.has(slot)) return
+        prepMutedVideo(video)
+        if (isTouch) video.preload = 'metadata'
         kickPlay(video)
       })
-      const front = videosRef.current[SEQUENCE_SLOT]
+      const front = videosRef.current[frontSlotRef.current]
       if (front) hearVideo(front)
     }
 
-    kickMuted()
+    kickAllMuted()
+    const retry = window.setInterval(kickAllMuted, 700)
+    window.setTimeout(() => window.clearInterval(retry), 4000)
+
     window.addEventListener('pointerdown', unlockFromScreen, { passive: true })
     window.addEventListener('touchstart', unlockFromScreen, { passive: true })
-    window.addEventListener('pageshow', kickMuted)
+    window.addEventListener('pageshow', kickAllMuted)
 
     const voidEl = voidRef.current
     voidEl?.addEventListener('pointerdown', unlockFromScreen, { passive: true })
     voidEl?.addEventListener('touchstart', unlockFromScreen, { passive: true })
 
     return () => {
+      window.clearInterval(retry)
       window.removeEventListener('pointerdown', unlockFromScreen)
       window.removeEventListener('touchstart', unlockFromScreen)
-      window.removeEventListener('pageshow', kickMuted)
+      window.removeEventListener('pageshow', kickAllMuted)
       voidEl?.removeEventListener('pointerdown', unlockFromScreen)
       voidEl?.removeEventListener('touchstart', unlockFromScreen)
     }
-  }, [])
+  }, [isTouch])
 
   return (
     <section ref={voidRef} className="music-void" role="region" aria-label="Music cube">
@@ -456,20 +526,23 @@ function MusicVideoStage() {
               videosRef.current[slot] = node
               if (!node) return
               prepMutedVideo(node)
+              if (isTouch) node.preload = 'metadata'
               node.loop = slot !== SEQUENCE_SLOT
               if (slot === SEQUENCE_SLOT && !node.dataset.sequenceBound) {
                 node.dataset.sequenceBound = '1'
                 node.addEventListener('ended', () => queueNextOnFront(node))
               }
-              kickPlay(node)
+              const initialLive = isTouch ? liveSlotsForFront(SEQUENCE_SLOT, -10) : null
+              node.autoplay = !initialLive || initialLive.has(slot)
+              if (node.autoplay) kickPlay(node)
             }}
             className="music-video-bank__clip"
             src={src}
             muted
             loop={slot !== SEQUENCE_SLOT}
-            autoPlay
+            autoPlay={!isTouch}
             playsInline
-            preload="auto"
+            preload={isTouch ? 'metadata' : 'auto'}
             width={320}
             height={180}
             disablePictureInPicture
@@ -477,34 +550,48 @@ function MusicVideoStage() {
           />
         ))}
       </div>
+      {isTouch && !soundOn ? (
+        <p className="music-sound-hint" aria-hidden="true">
+          Tap for sound
+        </p>
+      ) : null}
       <div className="music-scene music-scene--webgl">
         <WebGLErrorBoundary fallback={<div className="music-cube-fallback" aria-hidden />}>
           <Canvas
             className="music-cube-canvas"
-            dpr={touchLite ? [1, 1.25] : [1, 1.5]}
-            events={() => ({ enabled: false })}
+            dpr={isTouch ? [1, 1.15] : [1, 1.5]}
             gl={{
-              antialias: true,
+              antialias: !isTouch,
               alpha: true,
               premultipliedAlpha: false,
-              powerPreference: touchLite ? 'default' : 'high-performance',
+              powerPreference: isTouch ? 'default' : 'high-performance',
               stencil: false,
               depth: true,
+              failIfMajorPerformanceCaveat: false,
             }}
             camera={{ position: [0, 0.12, 5.35], fov: 34, near: 0.1, far: 40 }}
-            style={{ width: '100%', height: '100%', touchAction: touchLite ? 'none' : 'pan-y' }}
+            style={{ width: '100%', height: '100%', touchAction: 'pan-y' }}
             onCreated={({ gl }) => {
               gl.setClearColor(0x000000, 0)
               gl.outputColorSpace = THREE.SRGBColorSpace
               gl.toneMapping = THREE.NoToneMapping
+              const el = gl.domElement
+              el.addEventListener(
+                'webglcontextlost',
+                (event) => {
+                  event.preventDefault()
+                },
+                false,
+              )
             }}
           >
             <VideoCube
               reducedMotion={Boolean(prefersReducedMotion)}
               videosRef={videosRef}
-              touchLite={touchLite}
+              isTouch={isTouch}
               lenisRef={lenisRef}
               soundOnRef={soundOnRef}
+              frontSlotRef={frontSlotRef}
             />
           </Canvas>
         </WebGLErrorBoundary>

@@ -199,6 +199,7 @@
   z-index: 8;
   border-top: none;
   overflow: visible;
+  scroll-margin-top: 6rem;
 }
 
 .about-stage--story::after {

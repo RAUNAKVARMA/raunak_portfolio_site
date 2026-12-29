@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { musicClips } from '../../../data/music'
 import AutoPlayVideo from '../../ui/AutoPlayVideo'
+import { useReducedMotionProfile } from '../../../hooks/useReducedMotionProfile'
 
 const EASE = [0.16, 1, 0.3, 1]
 
 function MusicCard({ clip, index, reducedMotion }) {
   const ref = useRef(null)
   const [inView, setInView] = useState(false)
+  const { isTouchLike } = useReducedMotionProfile()
+  const mirrorsMobile = isTouchLike && clip.id === '08'
   /** Mount video as soon as it’s near the viewport so mobile autoplay is ready. */
   const [armed, setArmed] = useState(false)
 
@@ -23,11 +26,14 @@ function MusicCard({ clip, index, reducedMotion }) {
           setInView(false)
         }
       },
-      { rootMargin: '40% 0px', threshold: 0.01 },
+      { rootMargin: mirrorsMobile ? '180% 0px' : '12% 0px', threshold: 0.01 },
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [])
+  }, [mirrorsMobile])
+
+  const videoSrc = mirrorsMobile ? '/videos/music/08-mobile.mp4' : clip.src
+  const poster = clip.id === '08' ? '/videos/music/posters/08.jpg' : undefined
 
   return (
     <motion.article
@@ -40,14 +46,19 @@ function MusicCard({ clip, index, reducedMotion }) {
       <div className="music-card__media">
         {armed ? (
           <AutoPlayVideo
-            src={clip.src}
+            src={videoSrc}
+            poster={poster}
             className="music-card__video"
             aria-label={`${clip.title} by ${clip.artist}`}
             pauseWhenHidden
             loop
           />
         ) : (
-          <div className="music-card__placeholder" aria-hidden />
+          <div
+            className="music-card__placeholder"
+            style={poster ? { backgroundImage: `url(${poster})` } : undefined}
+            aria-hidden
+          />
         )}
         <div className="music-card__scrim" aria-hidden />
         <div className="music-card__meta">

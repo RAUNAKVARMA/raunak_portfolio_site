@@ -36,7 +36,8 @@ function RootLayout() {
   const isMoviesImmersive = pathname.startsWith('/beyond/movies')
   const isMusicImmersive = pathname.startsWith('/beyond/music')
   const isImmersive = isDrawingImmersive || isMoviesImmersive || isMusicImmersive
-  const hideFluid = isMoviesImmersive || isMusicImmersive
+  const isAbout = pathname.startsWith('/about')
+  const hideFluid = isMoviesImmersive || isMusicImmersive || isAbout
 
   useRouteScene()
 

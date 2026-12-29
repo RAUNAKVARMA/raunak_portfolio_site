@@ -15,7 +15,7 @@ function VortexFallback({ dimmed = true }) {
         className="h-full w-full object-cover object-center"
         loading="eager"
         decoding="async"
-        fetchPriority="high"
+        fetchpriority="high"
       />
       {dimmed ? <div className="absolute inset-0 bg-black/25" /> : null}
     </div>

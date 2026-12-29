@@ -5,7 +5,9 @@ const EASE = [0.16, 1, 0.3, 1]
 function PageTransition({ routeKey, children }) {
   const instant =
     typeof routeKey === 'string' &&
-    (routeKey.startsWith('/beyond/drawing') || routeKey === '/about')
+    (routeKey.startsWith('/beyond/drawing') ||
+      routeKey.startsWith('/beyond/music') ||
+      routeKey === '/about')
 
   if (instant) {
     return <div key={routeKey}>{children}</div>

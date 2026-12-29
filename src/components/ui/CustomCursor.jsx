@@ -7,8 +7,9 @@ const CLICKABLE_SELECTOR =
 const LERP = { dot: 0.35, ring: 0.12 }
 
 function CustomCursor() {
-  const { enableCustomCursor } = useReducedMotionProfile()
+  const { enableCustomCursor, isTouchLike } = useReducedMotionProfile()
   const [artMode, setArtMode] = useState(false)
+  const [touchCursorVisible, setTouchCursorVisible] = useState(false)
 
   const dotRef = useRef(null)
   const ringRef = useRef(null)
@@ -30,7 +31,7 @@ function CustomCursor() {
   }, [])
 
   useEffect(() => {
-    if (!enableCustomCursor || artMode) return undefined
+    if ((!enableCustomCursor && !isTouchLike) || artMode) return undefined
 
     const cx = window.innerWidth / 2
     const cy = window.innerHeight / 2
@@ -40,6 +41,13 @@ function CustomCursor() {
 
     const onMouseMove = (event) => {
       targetRef.current = { x: event.clientX, y: event.clientY }
+    }
+    const onPointerMove = (event) => {
+      if (event.pointerType !== 'touch') return
+      targetRef.current = { x: event.clientX, y: event.clientY }
+      setTouchCursorVisible(true)
+      window.clearTimeout(onPointerMove.hideTimer)
+      onPointerMove.hideTimer = window.setTimeout(() => setTouchCursorVisible(false), 650)
     }
 
     const onMouseOver = (event) => {
@@ -80,16 +88,19 @@ function CustomCursor() {
 
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseover', onMouseOver)
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
     frame = requestAnimationFrame(animate)
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseover', onMouseOver)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.clearTimeout(onPointerMove.hideTimer)
       cancelAnimationFrame(frame)
     }
-  }, [enableCustomCursor, artMode])
+  }, [enableCustomCursor, isTouchLike, artMode])
 
-  if (!enableCustomCursor || artMode) return null
+  if ((!enableCustomCursor && !isTouchLike) || artMode) return null
 
   const showLabel = Boolean(cursorLabel)
 
@@ -102,12 +113,14 @@ function CustomCursor() {
           width: showLabel ? 72 : hovering ? 48 : 36,
           height: showLabel ? 72 : hovering ? 48 : 36,
           transition: 'width 250ms cubic-bezier(0.16, 1, 0.3, 1), height 250ms cubic-bezier(0.16, 1, 0.3, 1)',
+          opacity: isTouchLike ? (touchCursorVisible ? 1 : 0) : 1,
         }}
       />
 
       <div
         ref={dotRef}
         className="pointer-events-none fixed left-0 top-0 z-[80] h-2 w-2 rounded-full bg-white will-change-transform mix-blend-difference"
+        style={{ opacity: isTouchLike ? (touchCursorVisible ? 1 : 0) : 1 }}
       />
 
       {showLabel && (

@@ -156,7 +156,7 @@ function MatrixRainCanvas() {
     const resize = () => {
       const w = window.innerWidth
       const h = window.innerHeight
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = Math.min(isTouchLike ? 1.5 : 2, window.devicePixelRatio || 1)
       canvas.width = Math.max(1, Math.floor(w * dpr))
       canvas.height = Math.max(1, Math.floor(h * dpr))
       canvas.style.width = `${w}px`

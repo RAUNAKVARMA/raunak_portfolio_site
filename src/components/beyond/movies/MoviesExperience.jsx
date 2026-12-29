@@ -593,7 +593,7 @@ function MoviesExperience() {
                         draggable={false}
                         loading={index < (lite ? 4 : 3) ? 'eager' : 'lazy'}
                         decoding="async"
-                        fetchPriority={index === 0 ? 'high' : 'auto'}
+                        fetchpriority={index === 0 ? 'high' : 'auto'}
                       />
                       <span className="movies-card__sheen" />
                       <span
