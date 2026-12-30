@@ -30,7 +30,7 @@ function About() {
       <AboutHero
         lines={heroLines}
         reducedMotion={prefersReducedMotion}
-        skipWebGL={Boolean(isTouchLike)}
+        compact={Boolean(isTouchLike)}
       />
     </article>
   )

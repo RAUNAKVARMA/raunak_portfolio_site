@@ -77,7 +77,15 @@ export function buildLetterPlan(lines) {
   return [...columnLetters, ...decoys, ...orbitLetters]
 }
 
-export function wallPosition(side, strip, row) {
+export function wallPosition(side, strip, row, compact = false) {
+  if (compact) {
+    const spread = (strip - (STRIPS - 1) / 2) * 0.16
+    const x = (side === 'left' ? -1 : 1) * (1.4 + spread)
+    const y = 1.35 - row * 0.27
+    const z = 0.12 + (strip - 2) * 0.025
+    return new THREE.Vector3(x, y, z)
+  }
+
   const stripSpread = (strip - (STRIPS - 1) / 2) * 0.075
   const radius = 4.35
   const y = -0.88 - row * 0.248

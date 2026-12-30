@@ -27,7 +27,7 @@ function RigSmoother({ rigRef }) {
   return null
 }
 
-function CameraRig({ rigRef }) {
+function CameraRig({ rigRef, compact }) {
   const { camera } = useThree()
   const look = useRef(new THREE.Vector3(0, 0.08, 0))
 
@@ -42,27 +42,35 @@ function CameraRig({ rigRef }) {
     const my = rig.mouse.y
     const assembly = smoothstep((scroll - 0.12) / 0.62)
 
-    const targetY = THREE.MathUtils.lerp(-1.05, 0.42, smoothstep(scroll / 0.88)) + my * 0.18
-    const targetZ = 8.35 - assembly * 1.55 - scroll * 0.35
+    const targetY = compact
+      ? THREE.MathUtils.lerp(-0.55, 0.22, smoothstep(scroll / 0.88)) + my * 0.1
+      : THREE.MathUtils.lerp(-1.05, 0.42, smoothstep(scroll / 0.88)) + my * 0.18
+    const targetZ = compact
+      ? 9.3 - assembly * 1.3 - scroll * 0.2
+      : 8.35 - assembly * 1.55 - scroll * 0.35
 
-    camera.position.x += (mx * 0.62 - camera.position.x) * k
+    camera.position.x += (mx * (compact ? 0.28 : 0.62) - camera.position.x) * k
     camera.position.y += (targetY - camera.position.y) * k
     camera.position.z += (targetZ - camera.position.z) * k
 
     if (camera.fov !== undefined) {
-      const targetFov = 40 - assembly * 5.5
+      const targetFov = compact ? 50 - assembly * 4 : 40 - assembly * 5.5
       camera.fov += (targetFov - camera.fov) * k
       camera.updateProjectionMatrix()
     }
 
-    look.current.set(mx * 0.12, THREE.MathUtils.lerp(-0.78, 0.18, scroll), 0.08)
+    look.current.set(
+      mx * (compact ? 0.06 : 0.12),
+      compact ? THREE.MathUtils.lerp(-0.35, 0.12, scroll) : THREE.MathUtils.lerp(-0.78, 0.18, scroll),
+      0.08,
+    )
     camera.lookAt(look.current)
   })
 
   return null
 }
 
-function LetterGlyph({ item, targetsRef, rigRef, index }) {
+function LetterGlyph({ item, targetsRef, rigRef, index, compact }) {
   const ref = useRef()
   const ghostRef = useRef()
   const posSmooth = useRef(new THREE.Vector3())
@@ -73,8 +81,10 @@ function LetterGlyph({ item, targetsRef, rigRef, index }) {
   const ready = useRef(false)
 
   const wall = useMemo(
-    () => (item.kind === 'column' || item.kind === 'decoy' ? wallPosition(item.side, item.strip, item.row) : null),
-    [item],
+    () => (item.kind === 'column' || item.kind === 'decoy'
+      ? wallPosition(item.side, item.strip, item.row, compact)
+      : null),
+    [compact, item],
   )
   const orbit = useMemo(
     () => (item.kind === 'orbit' ? orbitPosition(item.orbitIndex) : null),
@@ -194,7 +204,7 @@ function LetterGlyph({ item, targetsRef, rigRef, index }) {
         <Text
           ref={ghostRef}
           font={HERO_FONT}
-          fontSize={item.kind === 'decoy' ? 0.12 : 0.145}
+          fontSize={item.kind === 'decoy' ? 0.12 : (compact ? 0.16 : 0.145)}
           color="#ffffff"
           fillOpacity={1}
           anchorX="center"
@@ -209,7 +219,7 @@ function LetterGlyph({ item, targetsRef, rigRef, index }) {
       <Text
         ref={ref}
         font={HERO_FONT}
-        fontSize={item.kind === 'decoy' ? 0.12 : 0.145}
+        fontSize={item.kind === 'decoy' ? 0.12 : (compact ? 0.16 : 0.145)}
         color={item.kind === 'decoy' ? '#8a9678' : '#c2cabb'}
         fillOpacity={1}
         anchorX="center"
@@ -360,7 +370,7 @@ function CharRevealSync({ copyRef, rigRef }) {
   return null
 }
 
-function LetterField({ lines, rigRef, copyRef }) {
+function LetterField({ lines, rigRef, copyRef, compact }) {
   const plan = useMemo(() => buildLetterPlan(lines), [lines])
   const targetsRef = useRef(null)
 
@@ -389,42 +399,43 @@ function LetterField({ lines, rigRef, copyRef }) {
           targetsRef={targetsRef}
           rigRef={rigRef}
           index={index}
+          compact={compact}
         />
       ))}
     </>
   )
 }
 
-function Scene({ lines, rigRef, copyRef }) {
+function Scene({ lines, rigRef, copyRef, compact }) {
   const { clock } = useThree()
 
   useFrame(() => {
     if (rigRef.current) rigRef.current.time = clock.elapsedTime
   })
 
-  return <LetterField lines={lines} rigRef={rigRef} copyRef={copyRef} />
+  return <LetterField lines={lines} rigRef={rigRef} copyRef={copyRef} compact={compact} />
 }
 
-function AboutLetterCanvas({ lines, rigRef, copyRef, reducedMotion = false }) {
+function AboutLetterCanvas({ lines, rigRef, copyRef, reducedMotion = false, compact = false }) {
   if (reducedMotion) return null
 
   return (
     <WebGLErrorBoundary fallback={null}>
       <Canvas
         className="about-hero__canvas"
-        dpr={[1, 1.5]}
+        dpr={compact ? 1.25 : [1, 1.5]}
         gl={{
           alpha: true,
-          antialias: true,
-          powerPreference: 'high-performance',
+          antialias: !compact,
+          powerPreference: compact ? 'low-power' : 'high-performance',
           stencil: false,
         }}
         camera={{ position: [0, -1.05, 8.35], fov: 40, near: 0.1, far: 40 }}
       >
         <Suspense fallback={null}>
           <RigSmoother rigRef={rigRef} />
-          <Scene lines={lines} rigRef={rigRef} copyRef={copyRef} />
-          <CameraRig rigRef={rigRef} />
+          <Scene lines={lines} rigRef={rigRef} copyRef={copyRef} compact={compact} />
+          <CameraRig rigRef={rigRef} compact={compact} />
         </Suspense>
       </Canvas>
     </WebGLErrorBoundary>

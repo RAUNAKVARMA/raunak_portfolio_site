@@ -9,7 +9,7 @@ import { scheduleScrollRefresh } from './scheduleScrollRefresh'
 
 const AboutLetterCanvas = lazyWithRetry(() => import('./AboutLetterCanvas'))
 
-function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
+function AboutHero({ lines, reducedMotion = false, compact = false }) {
   const lenisRef = useLenis()
   const sceneRef = useRef(null)
   const panelRef = useRef(null)
@@ -31,7 +31,7 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
 
   useEffect(() => {
     const panel = panelRef.current
-    if (!panel || reducedMotion || skipWebGL) return undefined
+    if (!panel || reducedMotion) return undefined
 
     const onMove = (event) => {
       const rect = panel.getBoundingClientRect()
@@ -50,8 +50,8 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
       m.x += (m.targetX - m.x) * 0.1
       m.y += (m.targetY - m.y) * 0.1
 
-      const topPct = 76 - scroll * 34 * (0.55 + scroll * 0.45)
-      const scale = 0.52 + scroll * 0.48
+      const topPct = (compact ? 60 : 76) - scroll * (compact ? 18 : 34) * (0.55 + scroll * 0.45)
+      const scale = (compact ? 0.62 : 0.52) + scroll * (compact ? 0.38 : 0.48)
       const parallax = 1 - scroll * 0.65
 
       if (portraitRef.current) {
@@ -70,7 +70,7 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
       panel.removeEventListener('pointermove', onMove)
       cancelAnimationFrame(rafId)
     }
-  }, [reducedMotion, skipWebGL])
+  }, [compact, reducedMotion])
 
   useLayoutEffect(() => {
     const scene = sceneRef.current
@@ -101,63 +101,6 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
       return undefined
     }
 
-    if (skipWebGL) {
-      registerGsap()
-      const curtain = panel.querySelector('.about-hero__curtain')
-      const meta = panel.querySelectorAll('.about-hero__meta')
-      const hint = panel.querySelector('.about-hero__scroll-hint')
-      const chars = copy?.querySelectorAll('.about-hero__char')
-      const pill = pillRef.current
-      if (portraitRef.current) {
-        portraitRef.current.style.removeProperty('top')
-        portraitRef.current.style.removeProperty('left')
-        portraitRef.current.style.removeProperty('transform')
-      }
-
-      gsap.set(curtain, { opacity: 0 })
-      gsap.set(meta, { opacity: 0 })
-      gsap.set(chars, { opacity: 0, filter: 'blur(7px)' })
-      gsap.set(hint, { opacity: 0 })
-      if (copy) gsap.set(copy, { opacity: 1 })
-      if (pill) gsap.set(pill, { opacity: 0, y: 10 })
-
-      const mobileContext = gsap.context(() => {
-        const timeline = gsap.timeline({
-          scrollTrigger: {
-            trigger: scene,
-            scroller: document.documentElement,
-            start: ABOUT_PIN_START,
-            end: aboutPinEnd(120),
-            pin: panel,
-            pinSpacing: true,
-            scrub: 0.8,
-            anticipatePin: 1,
-            invalidateOnRefresh: true,
-          },
-        })
-
-        timeline.to(meta, { opacity: 1, duration: 0.12, stagger: 0.04, ease: 'none' }, 0.02)
-        timeline.to(chars, {
-          opacity: 1,
-          filter: 'blur(0px)',
-          duration: 1,
-          stagger: { each: 0.002, from: 'center' },
-          ease: 'none',
-        }, 0.08)
-        timeline.to(hint, { opacity: 0.48, duration: 0.12, ease: 'none' }, 0.08)
-        timeline.to(hint, { opacity: 0, duration: 0.1, ease: 'none' }, 0.36)
-        if (pill) timeline.to(pill, { opacity: 1, y: 0, duration: 0.18, ease: 'none' }, 0.82)
-      }, scene)
-
-      scheduleScrollRefresh()
-      return () => {
-        mobileContext.revert()
-        ScrollTrigger.getAll().forEach((trigger) => {
-          if (trigger.trigger === scene) trigger.kill()
-        })
-      }
-    }
-
     registerGsap()
 
     const curtain = panel.querySelector('.about-hero__curtain')
@@ -170,14 +113,18 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
     gsap.set(meta, { opacity: 0, y: 10 })
     gsap.set(hint, { opacity: 0 })
     if (copy) gsap.set(copy, { opacity: 1, y: 0 })
-    if (!skipWebGL) {
-      copy?.querySelectorAll('.about-hero__char').forEach((el) => {
-        gsap.set(el, { opacity: 0 })
-      })
-    }
-    if (pillRef.current) gsap.set(pillRef.current, { opacity: skipWebGL ? 1 : 0, y: skipWebGL ? 0 : 22 })
+    copy?.querySelectorAll('.about-hero__char').forEach((el) => {
+      gsap.set(el, { opacity: 0 })
+    })
+    if (pillRef.current) gsap.set(pillRef.current, { opacity: 0, y: 22 })
     if (portrait) {
-      gsap.set(portrait, { opacity: 1, top: '76%', left: '50%', xPercent: -50, yPercent: -50 })
+      gsap.set(portrait, {
+        opacity: 1,
+        top: compact ? '60%' : '76%',
+        left: '50%',
+        xPercent: -50,
+        yPercent: -50,
+      })
     }
     if (portraitImg) {
       gsap.set(portraitImg, { scale: 1, filter: 'blur(0px) grayscale(1) contrast(1.1)' })
@@ -264,11 +211,11 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
       releaseAboutScrollLock(lenisRef)
       Object.assign(rigRef.current, createRigState())
     }
-  }, [lines, reducedMotion, skipWebGL, lenisRef])
+  }, [lines, reducedMotion, compact, lenisRef])
 
   useEffect(() => {
     const hint = panelRef.current?.querySelector('.about-hero__scroll-hint')
-    if (!hint || reducedMotion || skipWebGL) return undefined
+    if (!hint || reducedMotion) return undefined
 
     const pulse = gsap.to(hint, {
       y: 8,
@@ -279,7 +226,7 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
     })
 
     return () => pulse.kill()
-  }, [reducedMotion, skipWebGL])
+  }, [reducedMotion])
 
   return (
     <div className="about-hero-scene" ref={sceneRef}>
@@ -291,9 +238,9 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
         <p className="about-hero__meta about-hero__kicker">( about. )</p>
         <p className="about-hero__meta about-hero__index">[ N.002 ]</p>
 
-        {!reducedMotion && !skipWebGL ? (
+        {!reducedMotion ? (
           <Suspense fallback={null}>
-            <AboutLetterCanvas lines={lines} rigRef={rigRef} copyRef={copyRef} />
+            <AboutLetterCanvas lines={lines} rigRef={rigRef} copyRef={copyRef} compact={compact} />
           </Suspense>
         ) : null}
 
@@ -321,7 +268,7 @@ function AboutHero({ lines, reducedMotion = false, skipWebGL = false }) {
                     data-line={lineIndex}
                     data-char={charIndex}
                   >
-                    {ch === ' ' && !skipWebGL ? '\u00a0' : ch}
+                    {ch === ' ' && !compact ? '\u00a0' : ch}
                   </span>
                 ))}
               </span>
